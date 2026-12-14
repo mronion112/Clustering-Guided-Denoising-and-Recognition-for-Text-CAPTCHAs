@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "prediction.schema.json",
+  "title": "Per-image CAPTCHA prediction",
+  "type": "object",
+  "required": ["image_id", "cluster_id", "recognized_text", "detections", "inference_time_ms"],
+  "properties": {
+    "image_id": {"type": "string", "minLength": 1},
+    "cluster_id": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
+    "recognized_text": {"type": "string"},
+    "detections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bbox_xyxy", "character", "category_id", "confidence", "char_index"],
+        "properties": {
+          "bbox_xyxy": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "number", "minimum": 0},
+              {"type": "number", "minimum": 0},
+              {"type": "number", "exclusiveMinimum": 0},
+              {"type": "number", "exclusiveMinimum": 0}
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "character": {"type": "string", "minLength": 1, "maxLength": 1},
+          "category_id": {"type": "integer", "minimum": 0},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "char_index": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": true
+      }
+    },
+    "inference_time_ms": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
+  },
+  "additionalProperties": true
+}

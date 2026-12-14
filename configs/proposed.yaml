@@ -1,0 +1,27 @@
+data_config: configs/data.yaml
+clustering_config: configs/clustering.yaml
+
+model:
+  shared_backbone: null # TODO Vũ Minh Hoàng: chốt thiết kế và giao diện.
+  shared_detection_head: null
+  shared_recognition_head: null
+  cluster_kernel_layers: [] # TODO Vũ Minh Hoàng: chọn layer và định nghĩa cơ chế forward/gradient.
+  router_artifacts:
+    encoder_config: data/clustering/artifacts/encoder_config.yaml
+    pca: data/clustering/artifacts/pca.joblib
+    kmeans: data/clustering/artifacts/kmeans.joblib
+
+training:
+  epochs: null
+  batch_size: null
+  precision: null
+  optimizer: null
+  learning_rate: null
+  loss: null
+  random_seed: null
+
+outputs:
+  checkpoint_dir: outputs/clustering_guided
+  predictions_schema: common/schemas/prediction.schema.json
+
+# Không xem cluster directory là các model CNN độc lập. Chưa có kiến trúc kernel được chốt.

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "title": "Canonical CAPTCHA manifest record",
+  "description": "Một record logic của manifest.csv; cluster_id để null trước clustering.",
+  "type": "object",
+  "required": [
+    "image_id",
+    "file_name",
+    "captcha_text",
+    "split",
+    "source_dataset",
+    "source_sample_id",
+    "cluster_id"
+  ],
+  "properties": {
+    "image_id": {"type": "string", "minLength": 1},
+    "file_name": {"type": "string", "minLength": 1},
+    "captcha_text": {"type": "string", "minLength": 1},
+    "split": {"enum": ["train", "valid", "test"]},
+    "source_dataset": {"type": "string", "minLength": 1},
+    "source_sample_id": {"type": "string", "minLength": 1},
+    "cluster_id": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]}
+  },
+  "additionalProperties": true
+}

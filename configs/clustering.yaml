@@ -1,0 +1,31 @@
+encoder_config: configs/encoder.yaml
+input_manifest: data/canonical/manifest.csv
+output_root: data/clustering
+
+dimensionality_reduction:
+  method: PCA
+  n_components: null # TODO Phạm Tuấn Tùng Lâm: chọn trên train và ghi tiêu chí.
+  whiten: false
+
+clustering:
+  method: KMeans
+  candidate_k: [] # TODO: điền tập ứng viên sau khi kiểm tra quy mô canonical train; không cố định K.
+  random_seed: null
+  n_init: null
+  max_iter: null
+  fit_splits: [train]
+  transform_splits: [valid, test]
+
+materialization:
+  mode: null # TODO: chọn reference, hardlink hoặc copy và ghi hệ quả dung lượng.
+  preserve_image_id: true
+  preserve_annotations: true
+
+diagnostics:
+  metrics:
+    - silhouette_score
+    - davies_bouldin_index
+    - calinski_harabasz_index
+  report_cluster_counts: true
+  representative_samples: null # TODO: quyết định số ảnh minh họa; không phải benchmark.
+  downstream_validation: true

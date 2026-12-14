@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "annotation.schema.json",
+  "title": "COCO character annotations with project extensions",
+  "description": "COCO numeric IDs plus images[].image_id, a stable manifest string ID.",
+  "type": "object",
+  "required": ["images", "annotations", "categories"],
+  "properties": {
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "image_id", "file_name", "width", "height"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 0},
+          "image_id": {"type": "string", "minLength": 1},
+          "file_name": {"type": "string", "minLength": 1},
+          "width": {"type": "integer", "minimum": 1},
+          "height": {"type": "integer", "minimum": 1}
+        },
+        "additionalProperties": true
+      }
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "image_id", "category_id", "bbox", "area", "iscrowd", "char_index"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 0},
+          "image_id": {"type": "integer", "minimum": 0},
+          "category_id": {"type": "integer", "minimum": 0},
+          "bbox": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "number", "minimum": 0},
+              {"type": "number", "minimum": 0},
+              {"type": "number", "exclusiveMinimum": 0},
+              {"type": "number", "exclusiveMinimum": 0}
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "area": {"type": "number", "exclusiveMinimum": 0},
+          "iscrowd": {"const": 0},
+          "char_index": {"type": "integer", "minimum": 0}
+        },
+        "additionalProperties": true
+      }
+    },
+    "categories": {"$ref": "#/$defs/categories"}
+  },
+  "$defs": {
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 0},
+          "name": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

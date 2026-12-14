@@ -1,0 +1,25 @@
+# Các đường dẫn tương đối tính từ repository root.
+data_root: data
+raw_root: data/raw
+canonical_root: data/canonical
+clustered_root: data/clustering
+
+# Tỷ lệ mục tiêu; cần group-aware split nếu xác định được các ảnh cùng nguồn.
+split:
+  ratios:
+    train: 0.8
+    valid: 0.1
+    test: 0.1
+  random_seed: null # TODO Trần Đức Minh: chốt seed và lưu danh sách ID mỗi split.
+  group_key: source_sample_id
+
+annotations:
+  train: data/canonical/annotations/instances_train.json
+  valid: data/canonical/annotations/instances_valid.json
+  test: data/canonical/annotations/instances_test.json
+  manifest: data/canonical/manifest.csv
+  categories: data/canonical/categories.json
+
+vocabulary:
+  source: data/canonical/categories.json
+  case_policy: null # TODO nhóm data/common: quyết định phân biệt chữ hoa và chữ thường từ nguồn thực tế.

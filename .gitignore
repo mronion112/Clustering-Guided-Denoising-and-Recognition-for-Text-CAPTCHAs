@@ -1,0 +1,64 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+.venv/
+venv/
+env/
+ENV/
+.tox/
+.nox/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local secrets and editor/OS files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+.DS_Store
+.vscode/
+.idea/
+
+# Source datasets and generated image trees
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/dataset_registry.csv
+data/canonical/images/*/*
+!data/canonical/images/*/.gitkeep
+data/clustering/cluster_*/
+
+# Fitted binary artifacts and model checkpoints
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.joblib
+*.pkl
+*.pickle
+*.bin
+*.engine
+*.tflite
+checkpoints/
+weights/
+**/artifacts/*
+!data/clustering/artifacts/.gitkeep
+
+# Local experiment output and profiling traces
+logs/
+runs/
+outputs/
+wandb/
+lightning_logs/
+tensorboard/
+*.prof
+*.trace
+*.nsys-rep
+*.sqlite
+
+# Keep an explicit force-add escape hatch documented in the relevant GUIDE

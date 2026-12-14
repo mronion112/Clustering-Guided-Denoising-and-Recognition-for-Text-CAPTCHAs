@@ -1,0 +1,40 @@
+test_split: test
+test_manifest: data/canonical/manifest.csv
+prediction_schema: common/schemas/prediction.schema.json
+
+measurement:
+  batch_size: null
+  warmup_iterations: null
+  repetitions: null
+  precision: null
+  input_size: null
+  synchronize_gpu: true
+  compare_same_image_ids: true
+  stop_on_id_or_ground_truth_mismatch: true
+
+metrics:
+  recognition: [exact_match_accuracy, character_accuracy, character_error_rate]
+  detection: [map_50, map_50_95]
+  resources:
+    - end_to_end_latency_ms_per_image
+    - throughput_images_per_second
+    - total_parameters
+    - trainable_parameters
+    - active_proposed_parameters_if_measurable
+    - checkpoint_size_bytes
+    - peak_gpu_vram_bytes
+    - peak_system_ram_bytes
+    - total_training_time_seconds
+
+profiling:
+  record_device_inventory: true
+  record_framework_cuda_precision: true
+  include_proposed_encoder_and_router: true
+  separate_cnn_only_latency: true
+
+outputs:
+  directory: benchmark/results
+  formats: [csv, json]
+  report_and_plots: true
+
+# Ghi thiết bị thực cấp cho từng run; không mặc định 2 GPU T4 luôn được cấp cho một tiến trình.

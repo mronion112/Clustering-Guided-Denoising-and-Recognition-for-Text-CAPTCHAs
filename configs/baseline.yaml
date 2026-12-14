@@ -1,0 +1,23 @@
+data_config: configs/data.yaml
+
+model:
+  family: CNN
+  architecture: null # TODO Nguyễn Hoàng Minh: chọn kiến trúc sau khi khảo sát dữ liệu.
+  backbone: null
+  detection_head: null
+  recognition_head: null
+  cluster_routing: false
+
+training:
+  epochs: null
+  batch_size: null
+  precision: null
+  optimizer: null
+  learning_rate: null
+  loss: null
+  random_seed: null
+  input_size: null
+
+outputs:
+  checkpoint_dir: outputs/traditional
+  predictions_schema: common/schemas/prediction.schema.json
