@@ -7,7 +7,7 @@ Tài liệu này giữ các ranh giới dự án cho những lần làm việc s
 - Dự án nhận diện CAPTCHA theo ký tự: detection bounding box, phân loại ký tự, ghép thành chuỗi và hỗ trợ hiển thị confidence.
 - So sánh Traditional / All-for-One CNN với Proposed / Clustering-Guided dùng một shared backbone và kernel chuyên biệt theo cluster ở một số layer.
 - Proposed tự định tuyến ảnh bằng Vision Encoder → PCA transform → K-means predict khi inference. Caller không truyền `cluster_id`.
-- Encoder chỉ tạo embedding cho clustering, không nhận diện ký tự. DINOv2 ViT-S/14 frozen là ứng viên cần kiểm chứng, không phải quyết định cuối.
+- Encoder chỉ tạo embedding cho clustering, không nhận diện ký tự. Dùng DINOv2 ViT-S/14 official pretrained, frozen; input RGB 448×224 giữ aspect ratio và center-pad. Trích CLS/mean-patch (384D) và combined (768D), L2 normalize.
 - Denoising độc lập chưa nằm trong phạm vi. Không thêm module hay báo cáo kết quả denoising nếu chưa có phê duyệt và hợp đồng/metrics riêng.
 
 ## Quy tắc thay đổi
@@ -17,7 +17,7 @@ Tài liệu này giữ các ranh giới dự án cho những lần làm việc s
 3. Dùng YAML với đường dẫn tương đối. Đánh dấu quyết định chưa chốt bằng TODO, người chịu trách nhiệm và bằng chứng cần có.
 4. Không tự tạo số liệu, kết quả, cấu hình cuối cùng, kiến trúc model hoặc số cluster. Không hardcode K=5.
 5. Benchmark chính thức fit PCA và K-means trên embedding train; valid/test chỉ được transform và gán cluster bằng artifacts đã fit. Baseline và Proposed dùng cùng test `image_id`, ground truth và prediction schema.
-6. Không tải dataset/model weights, huấn luyện, chạy benchmark GPU hoặc gọi API tính phí khi chỉ dựng scaffold.
+6. Không tải dataset/model weights, huấn luyện, chạy benchmark GPU hoặc gọi API tính phí trong CI/scaffold checks. Encoder runtime chỉ chạy trong môi trường Kaggle đã có canonical data và CUDA phù hợp.
 7. Không commit dataset lớn, checkpoint, logs, credentials hoặc `.env`. CI không tải dữ liệu/weights và không cần secret cho PR thông thường.
 8. Không triển khai model giả để lấp cấu trúc thư mục. Lệnh chưa có implementation phải được ghi rõ là dự kiến, không chạy được.
 
@@ -35,4 +35,4 @@ Tài liệu này giữ các ranh giới dự án cho những lần làm việc s
 
 - Nêu file đã đổi và lý do; không tuyên bố test pass nếu chưa chạy.
 - Chạy chỉ các kiểm tra nhẹ phù hợp với thay đổi, không cần dataset, GPU, mạng hoặc weights.
-- Giữ TODO cho encoder sau kiểm chứng, K, vocabulary, kiến trúc detection/recognition, layer/kernel mechanism và quy tắc CAPTCHA nhiều dòng.
+- Giữ TODO cho revision commit của DINOv2, so sánh embedding, K, vocabulary, kiến trúc detection/recognition, layer/kernel mechanism và quy tắc CAPTCHA nhiều dòng.

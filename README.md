@@ -50,8 +50,10 @@ Dự án so sánh hai phương pháp. Hai phương pháp cần dùng cùng dữ 
 
 ### Encoder và số lượng cụm
 
-- Encoder khởi đầu được đề xuất: **DINOv2 ViT-S/14, đóng băng trọng số (frozen)**.
-- Đây là lựa chọn ban đầu để thử nghiệm, chưa phải quyết định cố định. Nhóm phụ trách clustering phải đánh giá chất lượng embedding trên dữ liệu CAPTCHA trước khi chốt.
+- Vision Encoder bắt buộc ở giai đoạn đầu: **DINOv2 ViT-S/14 pretrained chính thức, frozen**, chạy bằng PyTorch.
+- Ảnh RGB được giữ aspect ratio và padding về `448 × 224` (cả hai chiều chia hết cho patch size 14); không resize kéo méo.
+- Tạo CLS và Mean Patch embedding (384 chiều mỗi loại), cùng Combined embedding (768 chiều) để so sánh; từng vector được L2 normalize. Không dùng `captcha_text` hay annotation làm input encoder/clustering.
+- Hợp đồng, lệnh encode, resume, output trong `data/embeddings/` và quy trình so sánh nằm trong [`clustering_model/GUIDE.md`](clustering_model/GUIDE.md).
 - Số lượng cluster **không cố định trước**. Không mặc định là 5 cụm. Nhóm clustering cần khảo sát các giá trị K phù hợp và giải thích lựa chọn bằng chỉ số phân cụm, phân bố dữ liệu và kết quả validation.
 - PCA dùng để giảm chiều; K-means mới là thuật toán phân cụm. Không xem PCA là thuật toán clustering.
 
@@ -67,7 +69,7 @@ Dự án so sánh hai phương pháp. Hai phương pháp cần dùng cùng dữ 
 | **Nguyễn Văn Đức** | 2411150 | Training, validation và tích hợp inference cho Proposed Model | `clustering_guided_model/training/`, `clustering_guided_model/inference/`, `clustering_guided_model/evaluation/`, `clustering_guided_model/tests/` |
 | **Nguyễn Hoàng Minh** | 2410601 | Xây dựng Traditional Model (All-for-One baseline) | `traditional_model/` |
 | **Trần Đức Minh** | 23BI14280 | Thu thập dataset Roboflow, kiểm tra annotation và chuẩn hóa dữ liệu gốc | `data/raw/`, `data/canonical/` |
-| **Phạm Tuấn Tùng Lâm** | 2410566 | Vision Encoder, embedding, PCA, K-means, lựa chọn K và xuất dữ liệu đã phân cụm | `clustering_model/`, `data/clustering/` |
+| **Phạm Tuấn Tùng Lâm** | 2410566 | Vision Encoder, embedding, PCA, K-means, lựa chọn K và xuất dữ liệu đã phân cụm | `clustering_model/`, `data/embeddings/`, `data/clustering/` |
 
 ### Phối hợp giữa các thành viên
 
@@ -106,6 +108,7 @@ project-root/
 │   ├── GUIDE.md
 │   ├── raw/                          # Dataset tải từ Roboflow Universe
 │   ├── canonical/                    # Dataset đã chuẩn hóa, nguồn dữ liệu chuẩn
+│   ├── embeddings/                   # CLS/Mean Patch/Combined NPY + manifest/report
 │   └── clustering/                   # Dataset được gán cluster và chia theo cụm
 │
 ├── clustering_model/                 # Phạm Tuấn Tùng Lâm
@@ -185,10 +188,16 @@ Roboflow Universe CAPTCHA datasets
           +------+------------------------------+
           |                                     |
           v                                     v
- traditional_model/                    clustering_model/
- All-for-One CNN                      Vision Encoder
-          |                            Embedding → PCA
-          |                            → K-means
+ traditional_model/                    clustering_model/encoder/
+ All-for-One CNN                      Frozen DINOv2 ViT-S/14
+          |                            CLS / Mean Patch / Combined
+          |                                     |
+          |                                     v
+          |                            data/embeddings/
+          |                            NPY + embedding_manifest.csv
+          |                                     |
+          |                                     v
+          |                            Train-fit PCA → K-means
           |                                     |
           |                                     v
           |                            data/clustering/

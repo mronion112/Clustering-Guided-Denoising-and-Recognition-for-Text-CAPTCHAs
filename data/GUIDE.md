@@ -71,8 +71,11 @@ data/clustering/
 
 - `data/raw/dataset_registry.csv`: metadata nguồn; export tải về không được commit.
 - `data/canonical/`: ảnh, annotation, manifest và metadata chuẩn.
+- `data/embeddings/`: CLS/mean-patch/combined arrays và embedding manifest do `clustering_model/encoder/` tạo; data owner bàn giao canonical input, không tự sửa/đánh lại embedding.
 - `data/clustering/`: đầu ra của `clustering_model/`; không phải nơi data owner tự đặt cluster thủ công.
 - `common/schemas/`: nguồn chuẩn schema; không sao chép schema riêng vào `data/`.
+
+Khi bàn giao canonical dataset, từng ảnh phải có `captcha_text` và annotation ký tự hợp lệ. Encoder owner cần các metadata đó trong canonical contract nhưng không được đưa text/annotation vào DINOv2, PCA hay K-means; chi tiết luồng nằm trong [clustering_model/GUIDE.md](../clustering_model/GUIDE.md).
 
 ## Các bước thực hiện
 
