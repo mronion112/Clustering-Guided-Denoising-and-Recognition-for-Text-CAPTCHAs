@@ -1,116 +1,119 @@
-# Hướng dẫn module dữ liệu
+# Hướng dẫn kiểm tra và chuẩn hóa dữ liệu
 
 ## Người phụ trách
 
-- **Chính:** Trần Đức Minh (23BI14280) — registry nguồn, kiểm tra annotation, chuẩn hóa và split canonical dataset.
-- **Phối hợp:** Phạm Tuấn Tùng Lâm (2410566) — kiểm tra tính phù hợp của dữ liệu cho embedding/clustering; không thay quyền sở hữu canonical dataset.
+- **Chính:** Trần Đức Minh (23BI14280) — registry nguồn, kiểm tra ảnh, chuẩn hóa metadata và canonical dataset.
+- **Phối hợp:** Phạm Tuấn Tùng Lâm (2410566) — xác định metadata cần giữ để Phase 2 phân cụm theo đặc trưng hình ảnh.
 - **Điều phối contract:** Nguyễn Hoàng Anh (2410064), cùng `common/`.
 
 ## Mục tiêu và phạm vi
 
-Tiếp nhận các bộ Text CAPTCHA từ Roboflow Universe, kiểm tra quyền sử dụng và khả năng có annotation từng ký tự, rồi tạo một canonical dataset có manifest, vocabulary, COCO JSON mở rộng và split cố định. Module này không tự tạo nhãn/bounding box, không tải dataset trong scaffold và không denoise ảnh.
+Đây là module trọng tâm của **Phase 1**. Nhiệm vụ hiện tại là kiểm tra quyền sử dụng và chất lượng dữ liệu, giữ provenance, phát hiện ảnh lỗi/trùng, lập canonical manifest và tạo split có thể tái lập.
 
-Một CAPTCHA chỉ có text toàn ảnh hoặc một bounding box bao quanh cả CAPTCHA chưa đủ cho detection từng ký tự. Mẫu thiếu annotation ký tự phải được đánh dấu/loại theo chính sách nhóm; không suy diễn box từ chuỗi nếu chưa có quy trình gán nhãn được duyệt.
+Mục tiêu nghiên cứu là phân cụm theo hình thức thị giác toàn ảnh. Phase 1 không yêu cầu nhận diện ký tự, bounding box từng ký tự hoặc annotation COCO mới. `captcha_text`/annotation đã có được giữ riêng nếu cần truy vết; không dùng làm đầu vào cho feature hoặc clustering. Không chạy encoder hay model trong phase này.
 
 ## Phụ thuộc
 
-- Hợp đồng manifest, category, annotation và split tại [common/GUIDE.md](../common/GUIDE.md) và `common/schemas/`.
-- Các tỷ lệ/đường dẫn mẫu trong `configs/data.yaml`.
-- Sau bàn giao, `traditional_model/` và `clustering_model/` đọc canonical dataset; `clustering_guided_model/` dùng clustered assignment sinh từ canonical data.
+- Registry tại `data/raw/dataset_registry.csv` và các điều khoản của từng nguồn.
+- Shared data contract ở [common/GUIDE.md](../common/GUIDE.md).
+- Tiêu chí nghiệm thu Phase 1 trong [README.md](../README.md).
+- Kết quả bàn giao sẽ là đầu vào của Phase 2 theo [clustering_model/GUIDE.md](../clustering_model/GUIDE.md).
 
 ## Input
 
-- Export dataset CAPTCHA từ Roboflow Universe, kèm thông tin tên, URL/ID, version, license, ngày tải, định dạng gốc và attribution.
-- Annotation gốc cùng tài liệu của nguồn. Cần xác minh box là theo từng ký tự, không chỉ theo toàn CAPTCHA.
-- Quyết định nhóm về vocabulary, phân biệt hoa/thường, quy tắc duplicate/group split và seed.
+- Các bộ Text CAPTCHA trong phạm vi nhóm cho phép sử dụng; với nguồn Roboflow Universe, ghi chính xác tên, URL/ID và version.
+- Metadata/license/attribution và định dạng gốc.
+- Ảnh nguồn cùng annotation hoặc text label vốn có (nếu có). Không giả định mọi nguồn có cùng annotation.
+- Thông tin liên kết biến thể/nguồn gốc nếu có để phát hiện leakage khi chia split.
 
 ## Output và hợp đồng dữ liệu
 
-Registry `data/raw/dataset_registry.csv` ghi tối thiểu: `source_dataset`, `url_or_id`, `version`, `license`, `download_date`, `source_format`, `attribution`, `notes`. Bản export thô được giữ nguyên nếu điều khoản cho phép; nếu không, ghi rõ hạn chế và vị trí lưu được phép.
+### Registry nguồn
 
-Canonical layout dự kiến:
+`data/raw/dataset_registry.csv` ghi tối thiểu `source_dataset`, `url_or_id`, `version`, `license`, `download_date`, `source_format`, `attribution`, `storage_location` và `notes`. Không commit raw export nếu license không cho phép hoặc file quá lớn; phải ghi nơi lưu được phép.
+
+### Canonical dataset dự kiến
 
 ```text
 data/canonical/
 ├── images/{train,valid,test}/
-├── annotations/
-│   ├── instances_train.json
-│   ├── instances_valid.json
-│   └── instances_test.json
 ├── manifest.csv
-├── categories.json
 ├── dataset_info.yaml
+├── data_quality_report.csv
 └── split_summary.csv
 ```
 
-- Manifest: `image_id` ổn định dạng chuỗi, `file_name` tương đối, `captcha_text`, `split` (`train`, `valid`, `test`), `source_dataset`, `source_sample_id`, `cluster_id` (để trống trước clustering).
-- Annotation: COCO JSON mở rộng. `images[].id` và `annotations[].image_id` là số nguyên COCO; `images[].image_id` giữ khóa ổn định dạng chuỗi trùng manifest. Annotation ký tự có `category_id`, `bbox: [x,y,width,height]` theo pixel ảnh gốc, `area`, `iscrowd: 0`, `char_index` bắt đầu từ 0.
-- Category IDs ổn định toàn dự án. Vocabulary được suy ra và thống nhất từ nguồn thật; không mặc định 62 ký tự.
-- Tỷ lệ mục tiêu 80/10/10, không phải số đo dữ liệu hiện có. Lưu seed, danh sách ID và summary.
+Annotation nguồn có thể được lưu riêng nếu cần giữ provenance, nhưng không phải điều kiện để một ảnh đủ tiêu chuẩn cho visual clustering.
 
-Ví dụ một manifest row để minh họa field contract (dữ liệu giả lập, không phải sample dataset):
+### Manifest Phase 1
 
-```csv
-image_id,file_name,captcha_text,split,source_dataset,source_sample_id,cluster_id
-sample_000001,images/train/example.png,aB7,train,source_placeholder,record_placeholder,
-```
+Các trường bắt buộc:
 
-COCO `images[].id`/`annotations[].image_id` dùng numeric reference; phần mở rộng `images[].image_id` và prediction giữ `sample_000001` để nối manifest. Đây là ví dụ schema, không phải dữ liệu dự án.
+- `image_id`: ID ổn định, duy nhất, không mã hóa nội dung CAPTCHA.
+- `file_name`: đường dẫn tương đối tới canonical image.
+- `split`: `train`, `valid` hoặc `test` sau khi split được chốt.
+- `source_dataset`, `source_sample_id`: provenance nguồn.
+- `width`, `height`, `file_format`, `sha256`: metadata kiểm tra và truy vết.
+- `cluster_id`: để trống trước Phase 2; không tự gán thủ công.
 
-Cluster output layout dự kiến:
+`captcha_text` và annotation nguồn là tùy chọn theo dữ liệu/license. Nếu lưu trong manifest hoặc tệp phụ, chúng phải được tách khỏi mọi danh sách cột dùng làm input thị giác. Không tạo category/vocabulary ký tự mới cho Phase 1.
 
-```text
-data/clustering/
-├── artifacts/{encoder_config.yaml,pca.joblib,kmeans.joblib,cluster_config.yaml,artifact_metadata.json}
-├── assignments.csv
-├── cluster_summary.csv
-└── cluster_<id>/{train,valid,test}/{images/,annotations.json,manifest.csv}
-```
+### Quy tắc giữ nguyên ảnh
+
+- Giữ file nguồn bất biến; canonical derivative phải có liên kết về source hash và ghi rõ phép biến đổi.
+- Không denoise, threshold/binarize, crop, đổi màu, tăng tương phản hoặc xóa đường gạch/nhiễu. Những thành phần này chính là dấu hiệu cần nghiên cứu.
+- Không resize ép méo. Trong Phase 1 ưu tiên giữ nguyên độ phân giải; nếu cần chuẩn hóa orientation, color mode hoặc format để đọc/lưu, giữ nguồn và ghi thao tác, phiên bản/công cụ cùng chính sách alpha/transparency.
+- Mọi ảnh không đọc được, rỗng hoặc không thỏa chính sách đều có trạng thái và lý do rõ ràng; không xóa âm thầm.
 
 ## Cấu trúc file phụ trách
 
-- `data/raw/dataset_registry.csv`: metadata nguồn; export tải về không được commit.
-- `data/canonical/`: ảnh, annotation, manifest và metadata chuẩn.
-- `data/embeddings/`: CLS/mean-patch/combined arrays và embedding manifest do `clustering_model/encoder/` tạo; data owner bàn giao canonical input, không tự sửa/đánh lại embedding.
-- `data/clustering/`: đầu ra của `clustering_model/`; không phải nơi data owner tự đặt cluster thủ công.
-- `common/schemas/`: nguồn chuẩn schema; không sao chép schema riêng vào `data/`.
-
-Khi bàn giao canonical dataset, từng ảnh phải có `captcha_text` và annotation ký tự hợp lệ. Encoder owner cần các metadata đó trong canonical contract nhưng không được đưa text/annotation vào DINOv2, PCA hay K-means; chi tiết luồng nằm trong [clustering_model/GUIDE.md](../clustering_model/GUIDE.md).
+- `data/raw/dataset_registry.csv`: thông tin nguồn và quyền sử dụng.
+- `data/raw/`: dữ liệu nguồn; giữ nguyên nếu được phép lưu.
+- `data/canonical/images/`: ảnh được xác minh, đường dẫn theo split.
+- `data/canonical/manifest.csv`: ánh xạ ID, file, split và provenance.
+- `data/canonical/data_quality_report.csv`: kết quả kiểm tra ảnh, hash, duplicate và lý do loại.
+- `data/canonical/split_summary.csv`: số lượng theo nguồn và split.
+- `data/canonical/dataset_info.yaml`: chính sách xử lý, seed và phiên bản dữ liệu.
 
 ## Các bước thực hiện
 
-1. Ghi registry và xác minh license/attribution trước khi tải hoặc phân phối.
-2. Kiểm kê định dạng, vocabulary, ảnh lỗi/trùng, annotation rỗng và loại annotation của từng nguồn.
-3. Chuẩn hóa category mapping và ảnh/box mà không thay đổi nội dung hình ảnh; giữ nguồn gốc từng sample.
-4. Chỉ nhận mẫu có ground-truth text và annotation từng ký tự đã kiểm tra. Ghi rõ mọi chuyển đổi và trạng thái review.
-5. Phát hiện duplicate/gần duplicate và nhóm biến thể của cùng một mẫu trước split. Chọn group-aware split nếu quan hệ nguồn có thể khôi phục.
-6. Chia train/valid/test theo config; lưu seed, ID từng split và summary. Mọi ảnh, bản gần trùng hoặc augmentation cùng nguồn phải nằm cùng split.
-7. Validate manifest, categories và annotation bằng contract tại `common/`; kiểm tra box trong biên ảnh và số ký tự/`char_index` với ground truth.
-8. Bàn giao canonical root cùng `dataset_info.yaml`, license/attribution và các ghi chú về mẫu không đủ điều kiện.
+1. Ghi registry và xác minh license, attribution cùng quyền lưu/chia sẻ trước khi tải hoặc phân phối.
+2. Lập inventory: số ảnh, định dạng, kích thước, mode màu/alpha, ảnh đọc lỗi và metadata thiếu theo từng nguồn.
+3. Tạo checksum cho file nguồn; phát hiện duplicate chính xác. Rà soát near-duplicate/biến thể bằng phương pháp có thể giải thích và ghi các nhóm liên quan.
+4. Kiểm tra tên file trùng, path lỗi, ảnh rỗng, ảnh hỏng và xung đột `source_sample_id`; không tự sửa nhãn nguồn.
+5. Chốt chính sách ID ổn định và tạo canonical manifest. Giữ nguyên đường dẫn tương đối/provenance và map rõ mọi canonical derivative về file nguồn.
+6. Chỉ áp dụng thao tác cần cho khả năng đọc/lưu; không thay đổi đặc trưng hình ảnh. Ghi mỗi phép biến đổi và số ảnh bị ảnh hưởng.
+7. Chia split theo nhóm duplicate/biến thể để các ảnh liên quan không rơi vào nhiều split. Tỷ lệ 80/10/10 là mục tiêu ban đầu, seed và group key phải được ghi.
+8. Kiểm tra coverage: mọi manifest row trỏ tới đúng một ảnh tồn tại, không có ID/path trùng ngoài chính sách, mọi ảnh có trạng thái hợp lệ.
+9. Bàn giao manifest, ảnh canonical, registry, report chất lượng và danh sách quyết định/chưa quyết định cho Phase 2.
 
 ## Cách chạy
 
-Chưa có downloader hay converter được triển khai. Không có lệnh xử lý dữ liệu nào được tuyên bố chạy được. Sau khi có implementation, lệnh chuẩn phải nhận `configs/data.yaml`, không yêu cầu model phía sau tự sửa dữ liệu. Có thể chạy kiểm tra contract nhẹ từ repository root bằng `python -m unittest discover -s tests -v`; kiểm tra này không tải hoặc cần dataset.
+Hiện chưa có downloader hoặc data converter được triển khai. GUIDE này mô tả quy trình và contract; không khẳng định có lệnh tự động tạo canonical dataset. Khi data owner thêm pipeline, hãy ghi command/config thực tế tại đây và giữ nguyên các quy tắc về provenance, ID, split và image integrity.
 
 ## Tiêu chí nghiệm thu
 
-- Registry có đủ nguồn, version, license và attribution; dữ liệu thô không bị sửa ngoài ý muốn.
-- Canonical manifest, categories và COCO JSON tuân thủ schema chung; đường dẫn tương đối.
-- Mỗi mẫu dùng cho bài toán có ground-truth CAPTCHA và box từng ký tự đã kiểm tra; không có box bịa.
-- Split cố định, có seed/ID/summary và không trộn duplicate hoặc augmentation cùng nguồn giữa các split.
-- Output không làm thay đổi ID, vocabulary, thứ tự ký tự hoặc tọa độ ngoài quy tắc đã thống nhất.
+- Registry có nguồn, version, license, attribution và vị trí lưu được phép.
+- Từng ảnh canonical truy được về nguồn; checksum, kích thước, định dạng và trạng thái kiểm tra được ghi nhận.
+- Ảnh lỗi/trùng/near-duplicate có kết quả xử lý và lý do; không loại hoặc sửa âm thầm.
+- Manifest có ID ổn định, đường dẫn tương đối, split và provenance hợp lệ.
+- Split lưu seed, group key và summary; biến thể cùng mẫu không rò giữa các split theo quy trình đã chọn.
+- Preprocessing không xóa dấu hiệu thị giác; mọi derivative có thể tái lập và truy vết.
+- Ground-truth text/annotation không bị dùng làm input thị giác; không yêu cầu char-level box cho clustering.
 
 ## Lỗi thường gặp
 
-- Nhầm label text toàn ảnh hoặc box toàn CAPTCHA với annotation từng ký tự.
-- Category mapping khác nhau giữa dataset nguồn.
-- Box tính theo ảnh resize thay vì ảnh gốc, hoặc chuyển nhầm `[x,y,w,h]` thành `[x1,y1,x2,y2]`.
-- Duplicate gần giống rơi vào các split khác nhau.
-- Dataset license không cho phép lưu/chia sẻ raw export; cần theo điều khoản nguồn và ghi chú vị trí được phép.
+- Denoise, nhị phân hóa, crop, tăng tương phản hoặc đổi màu làm mất noise/background cần đánh giá.
+- Resize kéo méo hoặc compositing alpha không ghi lại, làm thay đổi hình ảnh.
+- Đưa `captcha_text`/tên file chứa đáp án vào feature hoặc dùng làm cluster label.
+- Duplicate hoặc biến thể cùng mẫu rơi vào train và test khác nhau.
+- Dùng số thứ tự đọc thư mục làm `image_id`, khiến ID đổi giữa các lần chạy.
+- Nhầm annotation text toàn CAPTCHA với nhãn đặc trưng thị giác độc lập.
 
 ## Việc chưa chốt (TODO)
 
-- Trần Đức Minh: danh sách dataset, license/attribution, tiêu chí kiểm duyệt annotation và duplicate detection; cần registry cùng audit mẫu.
-- Trần Đức Minh và Nguyễn Hoàng Anh: vocabulary, phân biệt hoa/thường, canonical ID policy và seed/group key; cần khảo sát nhãn thực tế.
-- Phạm Tuấn Tùng Lâm: yêu cầu metadata/input tối thiểu cho encoder; cần thử pipeline trên canonical sample.
-- Nhóm: xử lý CAPTCHA nhiều dòng và annotation thiếu/mơ hồ; cần quy tắc review được duyệt trước khi nhận các mẫu đó.
+- **Trần Đức Minh:** hoàn thiện registry, license/attribution và danh sách nguồn thực tế; cần audit metadata từng dataset.
+- **Trần Đức Minh + Nguyễn Hoàng Anh:** chốt ID policy, duplicate/near-duplicate, group key và seed; cần sample review cùng split summary.
+- **Trần Đức Minh:** chốt chính sách orientation, alpha, color mode và format canonical; cần xem ảnh nguồn đại diện trước/sau chuyển đổi.
+- **Phạm Tuấn Tùng Lâm:** xác nhận metadata tối thiểu cho Phase 2 mà không đưa ground-truth text vào feature.
+- **Nhóm:** quyết định có cần gán nhãn thủ công thuộc tính thị giác cho đánh giá Phase 2 hay không; cần taxonomy và hướng dẫn reviewer độc lập.
