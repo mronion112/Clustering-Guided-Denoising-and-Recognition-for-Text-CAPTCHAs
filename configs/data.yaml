@@ -10,8 +10,8 @@ split:
     train: 0.8
     valid: 0.1
     test: 0.1
-  random_seed: null # TODO Trần Đức Minh: chốt seed và lưu danh sách ID mỗi split.
-  group_key: source_sample_id
+  random_seed: 42
+  group_key: captcha_text
 
 annotations:
   train: data/canonical/annotations/instances_train.json
@@ -22,4 +22,4 @@ annotations:
 
 vocabulary:
   source: data/canonical/categories.json
-  case_policy: null # TODO nhóm data/common: quyết định phân biệt chữ hoa và chữ thường từ nguồn thực tế.
+  case_policy: case_sensitive # preserve uppercase and lowercase as distinct labels

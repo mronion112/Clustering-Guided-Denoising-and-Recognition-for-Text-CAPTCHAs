@@ -19,9 +19,9 @@ Chuyển mỗi CAPTCHA thành vector embedding thị giác bằng DINOv2 ViT-S/1
 
 ## Input
 
-Canonical manifest phải có `image_id`, `file_name`, `split`, `captcha_text`, source fields và annotation tương ứng; mọi ID phải duy nhất. Ảnh được đọc từ `data/canonical/` theo `file_name` tương đối.
+Data owner sinh `data/canonical/vision_inputs.csv` chỉ gồm `image_id,file_name,split`. Ảnh được đọc từ `data/canonical/` theo `file_name` tương đối; grounding labels/annotations ở canonical manifest/COCO tách khỏi interface encoder.
 
-Extractor chỉ đọc/đưa vào model `image_id`, `file_name`, `split` và pixel ảnh. Nó xác nhận cột `captcha_text` có trong canonical manifest nhưng không đọc giá trị; không mở annotation JSON. Text/annotation không được dùng cho embedding, PCA, K-means hay lựa chọn method. Các contract data còn lại do `data/` kiểm tra trước bàn giao.
+Extractor chỉ đọc `vision_inputs.csv`, metadata model cần thiết và pixel ảnh. Không nạp canonical `manifest.csv`, `captcha_text`, source labels hoặc annotation JSON. `embedding_manifest.csv` chỉ giữ `image_id,file_name,split,embedding_index`. Text/annotation không được dùng cho embedding, PCA, K-means hoặc lựa chọn method. Các contract data còn lại do `data/` kiểm tra trước bàn giao.
 
 ## Model và preprocessing bắt buộc
 
@@ -82,7 +82,7 @@ data/embeddings/                # generated NPY, manifests và reports
 
 ## Các bước thực hiện
 
-1. Data owner bàn giao canonical manifest/images/annotations và xác nhận ID/split. Kiểm tra đủ ba split, ảnh mở được, RGB conversion và relative paths.
+1. Data owner bàn giao canonical images/annotations, `manifest.csv` và `vision_inputs.csv`; xác nhận `vision_inputs.csv` không chứa label. Kiểm tra đủ ba split, ảnh mở được, RGB conversion và relative paths.
 2. Chọn phiên bản/revision chính thức của DINOv2 trong `configs/encoder.yaml`; cấu hình Kaggle CUDA T4, batch size và preprocessing.
 3. Chạy extractor theo thứ tự manifest. Extractor load model một lần, không shuffle; batch ảnh, inference mode, L2 normalize rồi ghi NPY memory-mapped theo split.
 4. Sau mỗi batch, flush array và ghi resume journal atomically. Khi restart, chỉ tiếp tục nếu input image metadata, model hash và preprocessing signature khớp; batch size có thể giảm để vượt OOM.
@@ -124,6 +124,7 @@ Lệnh đầu tải official pretrained weights qua PyTorch Hub nếu chưa có 
 - Resize trực tiếp sang 448×224, làm méo ảnh; quên center padding hoặc patch divisibility.
 - Trộn CLS vào mean patch, normalize sai vị trí với Combined, hoặc bỏ L2 normalization.
 - Đưa `captcha_text`, annotation, filename-derived labels vào feature/selection.
+- Đọc canonical ground-truth manifest trong encoder; chỉ dùng `vision_inputs.csv` làm danh sách input ảnh.
 - Dùng thứ tự `glob`/filesystem thay cho canonical manifest order hoặc làm `embedding_index` global thay vì per split.
 - Ghi resume state trước khi array flush, resume với signature khác, hoặc đổi weights giữa split.
 - Dùng K-means/PCA fit trên validation/test; lấy test score để chọn representation/K.

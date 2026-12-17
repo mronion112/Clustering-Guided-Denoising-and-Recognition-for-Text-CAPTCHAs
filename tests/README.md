@@ -19,5 +19,7 @@ Test YAML đọc các file `configs/*.yaml`; test JSON Schema kiểm tra schema 
 - JSON schema parse được; YAML configs parse thành mapping và không chứa đường dẫn tuyệt đối máy cá nhân.
 - Manifest, annotation, prediction validator và COCO/prediction bbox conversion, gồm các trường hợp biên.
 - Letterbox geometry và tính tương thích kích thước input với patch size.
+- Vision input loader chỉ nhận `image_id,file_name,split`, chuyển pixel sang RGB, từ chối ground-truth columns và đường dẫn thoát canonical root.
+- Difference-hash helper xác định hash ổn định để tạo review queue near-duplicate; không tự sửa hoặc gán split.
 
 Khi bổ sung model tests, giữ chúng độc lập với dataset/weights/GPU nếu có thể; integration tests nặng phải nằm ngoài CI PR thông thường.

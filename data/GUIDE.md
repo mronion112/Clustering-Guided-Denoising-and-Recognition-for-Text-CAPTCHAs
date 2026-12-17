@@ -26,7 +26,7 @@ Một CAPTCHA chỉ có text toàn ảnh hoặc một bounding box bao quanh c�
 
 ## Output và hợp đồng dữ liệu
 
-Registry `data/raw/dataset_registry.csv` ghi tối thiểu: `source_dataset`, `url_or_id`, `version`, `license`, `download_date`, `source_format`, `attribution`, `notes`. Bản export thô được giữ nguyên nếu điều khoản cho phép; nếu không, ghi rõ hạn chế và vị trí lưu được phép.
+Registry `data/raw/dataset_registry.csv` ghi nguồn, version, license, attribution, ngày tải, cách truy cập hợp lệ, phạm vi lưu/chia sẻ, điều kiện ghi công và URL điều khoản. Raw/canonical chỉ dùng nội bộ theo quyết định của nhóm, không chia sẻ; giữ attribution/license notices và tuân thủ điều khoản dịch vụ nguồn.
 
 Canonical layout dự kiến:
 
@@ -83,14 +83,14 @@ Khi bàn giao canonical dataset, từng ảnh phải có `captcha_text` và anno
 2. Kiểm kê định dạng, vocabulary, ảnh lỗi/trùng, annotation rỗng và loại annotation của từng nguồn.
 3. Chuẩn hóa category mapping và ảnh/box mà không thay đổi nội dung hình ảnh; giữ nguồn gốc từng sample.
 4. Chỉ nhận mẫu có ground-truth text và annotation từng ký tự đã kiểm tra. Ghi rõ mọi chuyển đổi và trạng thái review.
-5. Phát hiện duplicate/gần duplicate và nhóm biến thể của cùng một mẫu trước split. Chọn group-aware split nếu quan hệ nguồn có thể khôi phục.
+5. Phát hiện duplicate chính xác bằng SHA-256 file và RGB pixel; loại các biến thể cùng normalized source sample ID. Chạy `python data/canonical/audit_near_duplicates.py` để tạo review queue bằng 256-bit dHash; dHash chỉ đề xuất cặp, không tự loại hoặc đổi split. Ghi quyết định/reviewer vào `near_duplicate_decisions.csv`; group theo `captcha_text` để cùng chuỗi không qua nhiều split.
 6. Chia train/valid/test theo config; lưu seed, ID từng split và summary. Mọi ảnh, bản gần trùng hoặc augmentation cùng nguồn phải nằm cùng split.
 7. Validate manifest, categories và annotation bằng contract tại `common/`; kiểm tra box trong biên ảnh và số ký tự/`char_index` với ground truth.
 8. Bàn giao canonical root cùng `dataset_info.yaml`, license/attribution và các ghi chú về mẫu không đủ điều kiện.
 
 ## Cách chạy
 
-Chưa có downloader hay converter được triển khai. Không có lệnh xử lý dữ liệu nào được tuyên bố chạy được. Sau khi có implementation, lệnh chuẩn phải nhận `configs/data.yaml`, không yêu cầu model phía sau tự sửa dữ liệu. Có thể chạy kiểm tra contract nhẹ từ repository root bằng `python -m unittest discover -s tests -v`; kiểm tra này không tải hoặc cần dataset.
+Pipeline intake/canonical hiện được triển khai. Từ repository root, cài dependency bằng `pip install -e ".[dev]"`, chạy `python data/canonical/prepare_data.py`, rồi tạo review queue bằng `python data/canonical/audit_near_duplicates.py`. Xem manifest, audit, registry và split summary trong `data/canonical/`; raw export nằm trong `data/raw/` và chỉ dùng nội bộ. Chạy contract tests bằng `python -m unittest discover -s tests -v`.
 
 ## Tiêu chí nghiệm thu
 
@@ -110,7 +110,10 @@ Chưa có downloader hay converter được triển khai. Không có lệnh xử
 
 ## Việc chưa chốt (TODO)
 
-- Trần Đức Minh: danh sách dataset, license/attribution, tiêu chí kiểm duyệt annotation và duplicate detection; cần registry cùng audit mẫu.
-- Trần Đức Minh và Nguyễn Hoàng Anh: vocabulary, phân biệt hoa/thường, canonical ID policy và seed/group key; cần khảo sát nhãn thực tế.
+- Trần Đức Minh: intake/canonical đã chạy cho `bib_captcha4` v4 và `yolo_captcha_test` v7; registry ghi license/attribution, checksum, và chính sách chỉ dùng nội bộ.
+- Đã chốt phân biệt hoa/thường. Yolo dùng nguyên nhãn ký tự nguồn. Bib có category lowercase nhưng tên file giữ ground truth casing; pipeline khôi phục casing từ tên file sau khi chuỗi annotation khớp không phân biệt hoa/thường. Bib categories không tự mã hóa phân biệt casing.
+- Raw và canonical dataset chỉ dùng nội bộ, không chia sẻ. Giữ ghi công/license notices và tuân thủ điều khoản tài khoản/workspace Roboflow.
+- Near-duplicate audit dùng 256-bit dHash. Các cặp ứng viên cross-split đã được xem cạnh nhau và ghi quyết định; ứng viên cùng split có thể còn pending.
+- Canonical ID, seed 42 và group key `captcha_text` đã được ghi trong metadata/config.
 - Phạm Tuấn Tùng Lâm: yêu cầu metadata/input tối thiểu cho encoder; cần thử pipeline trên canonical sample.
 - Nhóm: xử lý CAPTCHA nhiều dòng và annotation thiếu/mơ hồ; cần quy tắc review được duyệt trước khi nhận các mẫu đó.
