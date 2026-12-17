@@ -1,25 +1,23 @@
-# Kiểm tra nhẹ
+# Phạm vi test hiện tại
 
-Các test ở `tests/` kiểm tra cấu trúc repository, schema/contract, bbox và aspect-ratio/patch-grid geometry thuần Python. Chúng không import PyTorch hoặc chạy encoder, không tải dataset/model weights và không cần GPU/mạng.
-
-## Chạy cục bộ
-
-Từ repository root:
+Chạy từ repository root:
 
 ```bash
-python -m compileall -q common tests clustering_model traditional_model clustering_guided_model benchmark scripts
 python -m unittest discover -s tests -v
 ```
 
-Test YAML đọc các file `configs/*.yaml`; test JSON Schema kiểm tra schema và ví dụ hợp lệ; NumPy kiểm tra vector hữu hạn/L2 trong report helper. Nếu môi trường chưa có dependency dev nhẹ, cài bằng `python -m pip install -e '.[dev]'`. CI cài NumPy, PyYAML và jsonschema trước khi chạy. Không có format/lint tool nào được bật trong scaffold.
+Test không cần ảnh dataset, GPU hoặc model weights. Hiện có các kiểm tra cho:
 
-## Phạm vi test
+- Cấu trúc repository, GUIDE, JSON schema và YAML config.
+- Manifest/annotation/prediction contract, ground-truth parity và bbox conversion.
+- Vision input helper: chỉ nhận `image_id,file_name,split`, đọc pixel RGB và từ chối ground-truth columns hoặc path thoát canonical root.
+- Hàm 256-bit dHash dùng tạo review queue; không tự loại ảnh hoặc đổi split.
 
-- Các module/thư mục và bảy GUIDE bắt buộc có mặt.
-- JSON schema parse được; YAML configs parse thành mapping và không chứa đường dẫn tuyệt đối máy cá nhân.
-- Manifest, annotation, prediction validator và COCO/prediction bbox conversion, gồm các trường hợp biên.
-- Letterbox geometry và tính tương thích kích thước input với patch size.
-- Vision input loader chỉ nhận `image_id,file_name,split`, chuyển pixel sang RGB, từ chối ground-truth columns và đường dẫn thoát canonical root.
-- Difference-hash helper xác định hash ổn định để tạo review queue near-duplicate; không tự sửa hoặc gán split.
+Các test helper không chạy end-to-end trên raw exports và không tự xác nhận toàn bộ nội dung `data/canonical/`. Dataset hiện được kiểm tra bằng các audit artifacts sinh trong workspace; các artifacts đó không được commit theo chính sách internal-only.
 
-Khi bổ sung model tests, giữ chúng độc lập với dataset/weights/GPU nếu có thể; integration tests nặng phải nằm ngoài CI PR thông thường.
+## Chưa được tự động kiểm tra
+
+- Chạy lại toàn bộ intake pipeline trên fixture nhỏ để kiểm tra registry, source metadata, ảnh lỗi, checksum và lý do loại.
+- Kiểm tra canonical path coverage, duplicate/variant grouping, leakage giữa split và fidelity của annotation.
+- Regression check cho metadata manifest Phase 1 và ghi nhận các phép preprocessing từ nguồn.
+- Các metric, stability, visual-label review và Raw/Random/Clustering comparison thuộc Phase 2.

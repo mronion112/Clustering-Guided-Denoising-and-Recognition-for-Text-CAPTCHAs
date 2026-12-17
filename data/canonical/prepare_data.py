@@ -41,6 +41,8 @@ def read_sample(source, path, anns, names):
         with Image.open(path) as im:
             W, H = im.size
             image_format = im.format or path.suffix.lstrip(".").upper()
+            image_mode = im.mode
+            has_alpha = "A" in im.getbands() or "transparency" in im.info
             pixel_digest = hashlib.sha256(im.convert("RGB").tobytes()).hexdigest()
         file_digest = hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError:
@@ -78,6 +80,7 @@ def read_sample(source, path, anns, names):
         text = stem
     return dict(source=source, path=path, stem=stem, text=text, boxes=boxes,
                 size=(W, H), image_format=image_format, file_bytes=path.stat().st_size,
+                image_mode=image_mode, has_alpha=has_alpha,
                 file_sha256=file_digest, pixel_sha256=pixel_digest), None
 
 
@@ -93,7 +96,8 @@ def collect():
         for im in sorted(doc["images"], key=lambda i: i["file_name"]):
             path = ann_file.parent / im["file_name"]
             anns = by_image[im["id"]]
-            image_audit = {"file_format": "", "width": "", "height": "", "file_bytes": "",
+            image_audit = {"file_format": "", "width": "", "height": "", "image_mode": "",
+                           "has_alpha": "", "file_bytes": "",
                            "file_sha256": "", "pixel_sha256": ""}
             if path.is_file():
                 image_audit["file_bytes"] = path.stat().st_size
@@ -102,6 +106,9 @@ def collect():
                     with Image.open(path) as audit_image:
                         image_audit.update(file_format=audit_image.format or path.suffix.lstrip(".").upper(),
                                            width=audit_image.width, height=audit_image.height,
+                                           image_mode=audit_image.mode,
+                                           has_alpha=("A" in audit_image.getbands() or
+                                                      "transparency" in audit_image.info),
                                            pixel_sha256=hashlib.sha256(
                                                audit_image.convert("RGB").tobytes()).hexdigest())
                 except OSError:
@@ -131,6 +138,8 @@ def collect():
                 "file_format": image_audit["file_format"],
                 "width": image_audit["width"],
                 "height": image_audit["height"],
+                "image_mode": image_audit["image_mode"],
+                "has_alpha": image_audit["has_alpha"],
                 "file_bytes": image_audit["file_bytes"],
                 "file_sha256": image_audit["file_sha256"],
                 "pixel_rgb_sha256": image_audit["pixel_sha256"],
@@ -216,7 +225,9 @@ def write(samples, rejected, audit, candidates):
             "status": "pass" if text_match and boxes_in_bounds and len(s["boxes"]) == len(s["text"]) else "fail",
         })
         row = dict(image_id=sid, file_name=rel, captcha_text=s["text"], split=s["split"],
-                   source_dataset=s["source"], source_sample_id=s["stem"], cluster_id=None)
+                   source_dataset=s["source"], source_sample_id=s["stem"],
+                   width=s["size"][0], height=s["size"][1], file_format=s["image_format"],
+                   sha256=s["file_sha256"], cluster_id=None)
         validate_manifest_record(row)
         rows.append(row)
         if reviewed[s["source"]] < 30:  # ảnh vẽ box để kiểm tra bằng mắt
@@ -242,9 +253,11 @@ def write(samples, rejected, audit, candidates):
     with open(OUT / "rejected.csv", "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([["source_dataset", "path", "reason"], *rejected])
     audit_fields = ["source_dataset", "source_path", "source_split", "source_sample_id", "source_group_id", "file_name",
-                    "file_format", "width", "height", "file_bytes", "file_sha256", "pixel_rgb_sha256",
+                    "file_format", "width", "height", "image_mode", "has_alpha", "file_bytes", "file_sha256", "pixel_rgb_sha256",
                     "annotation_count", "status", "reason"]
     with open(OUT / "source_audit.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=audit_fields); w.writeheader(); w.writerows(audit)
+    with open(OUT / "data_quality_report.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=audit_fields); w.writeheader(); w.writerows(audit)
     audit_summary = Counter((r["source_dataset"], r["source_split"], r["file_format"],
                              r["width"], r["height"], r["status"], r["reason"]) for r in audit)
@@ -288,6 +301,7 @@ def write(samples, rejected, audit, candidates):
             f"    attribution: {json.dumps(metadata.get('attribution', 'unrecorded'))}",
             f"    license_url: {json.dumps(metadata.get('license_url', 'unrecorded'))}",
             f"    access_method: {json.dumps(metadata.get('access_method', 'unrecorded'))}",
+            f"    storage_location: {json.dumps(metadata.get('storage_location', 'unrecorded'))}",
             f"    storage_policy: {json.dumps(metadata.get('storage_policy', 'unrecorded'))}",
             f"    sharing_policy: {json.dumps(metadata.get('sharing_policy', 'unrecorded'))}",
             f"    source_export_timestamp: {json.dumps(metadata.get('source_export_timestamp', 'unrecorded'))}",

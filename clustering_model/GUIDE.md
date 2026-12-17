@@ -1,139 +1,114 @@
-# Hướng dẫn Vision Encoder, embedding và clustering
+# Hướng dẫn phân cụm đặc trưng thị giác — Phase 2
 
 ## Người phụ trách
 
-- **Chính:** Phạm Tuấn Tùng Lâm (2410566) — Vision Encoder, trích xuất embedding, PCA/K-means, so sánh phương pháp embedding và clustered dataset.
-- **Phối hợp dữ liệu:** Trần Đức Minh (23BI14280) — canonical dataset, manifest và annotation.
-- **Điều phối contract/config:** Nguyễn Hoàng Anh (2410064).
+- **Chính:** Phạm Tuấn Tùng Lâm (2410566) — lựa chọn feature/encoder, thuật toán phân cụm, khảo sát K và bàn giao assignment.
+- **Phối hợp dữ liệu:** Trần Đức Minh (23BI14280) — canonical dataset, provenance và split.
+- **Điều phối contract/đánh giá:** Nguyễn Hoàng Anh (2410064).
 
 ## Mục tiêu và phạm vi
 
-Chuyển mỗi CAPTCHA thành vector embedding thị giác bằng DINOv2 ViT-S/14 official pretrained, frozen. Tạo cả CLS và Mean Patch embedding để bắt buộc so sánh; Combined là phương pháp thứ ba được cấu hình mặc định. Embedding đi vào PCA/K-means. Encoder không nhận diện ký tự, không dùng `captcha_text`/annotation làm feature, và không fine-tune.
+Phân nhóm CAPTCHA bằng hình thức thị giác toàn ảnh để các ảnh trong cùng nhóm có phong cách tương đồng. Các dấu hiệu cần xem xét gồm font/hình dạng, độ nghiêng và biến dạng, màu/background, noise/đường gạch, khoảng cách/chồng lấn và bố cục.
+
+Module này thuộc **Phase 2**, chỉ bắt đầu sau khi Phase 1 nghiệm thu canonical dataset. Encoder, feature representation, pooling, dimensionality reduction, clustering algorithm và số cluster hiện chưa được chốt. DINOv2, PCA và K-means trong config là các khung/đề xuất cũ, không phải ràng buộc đã duyệt. GUIDE này không khẳng định có implementation hoặc kết quả chạy được.
+
+Không dùng `captcha_text`, annotation ký tự, source filename chứa đáp án hay nhãn tham chiếu thủ công để tạo feature, fit encoder hoặc quyết định cluster.
 
 ## Phụ thuộc
 
-- Canonical data do `data/` bàn giao theo [data/GUIDE.md](../data/GUIDE.md) và [common/GUIDE.md](../common/GUIDE.md).
-- `configs/encoder.yaml` và `configs/clustering.yaml`.
-- Runtime encoder: PyTorch có CUDA, NumPy, Pillow, PyYAML; clustering diagnostics: NumPy, scikit-learn, matplotlib, PyYAML. PyTorch CUDA nên dùng từ Kaggle runtime; optional dependencies được khai báo trong `pyproject.toml`.
-- Output embedding được module này và `clustering_guided_model/router/` dùng; baseline không dùng cluster.
+- Canonical images/manifest đã được nghiệm thu theo [data/GUIDE.md](../data/GUIDE.md).
+- Hợp đồng ID và provenance tại [common/GUIDE.md](../common/GUIDE.md).
+- Giao thức đánh giá năm nhóm trong [benchmark/GUIDE.md](../benchmark/GUIDE.md).
+- Config hiện có là khung cần rà soát; mọi encoder/algorithm setting phải được xác nhận sau khi kiểm tra dữ liệu và phần cứng thực tế.
 
 ## Input
 
-Data owner sinh `data/canonical/vision_inputs.csv` chỉ gồm `image_id,file_name,split`. Ảnh được đọc từ `data/canonical/` theo `file_name` tương đối; grounding labels/annotations ở canonical manifest/COCO tách khỏi interface encoder.
-
-Extractor chỉ đọc `vision_inputs.csv`, metadata model cần thiết và pixel ảnh. Không nạp canonical `manifest.csv`, `captcha_text`, source labels hoặc annotation JSON. `embedding_manifest.csv` chỉ giữ `image_id,file_name,split,embedding_index`. Text/annotation không được dùng cho embedding, PCA, K-means hoặc lựa chọn method. Các contract data còn lại do `data/` kiểm tra trước bàn giao.
-
-## Model và preprocessing bắt buộc
-
-- Model: `facebookresearch/dinov2`, PyTorch Hub entrypoint `dinov2_vits14`, `pretrained=true`, `frozen=true`; `eval()` + `torch.inference_mode()`, gradients bị tắt.
-- Input RGB; target rộng `448`, cao `224`, patch size `14` (grid 32 × 16). Hai cạnh phải chia hết cho patch size.
-- Resize theo scale nhỏ nhất để ảnh lọt trong canvas, giữ aspect ratio; center-pad, không kéo méo. Padding bằng zero sau normalization, tương đương pixel padding bằng mean RGB.
-- Normalization mặc định: ImageNet RGB mean `[0.485, 0.456, 0.406]`, std `[0.229, 0.224, 0.225]`, đều cấu hình trong YAML.
-- Model được load một lần và giữ nguyên weights qua cả train/valid/test. Ghi hub repository/revision, SHA-256 state dict, phiên bản PyTorch/CUDA, preprocessing và thiết bị.
-
-> PyTorch Hub và entrypoint `dinov2_vits14` được công bố trong [repository chính thức DINOv2](https://github.com/facebookresearch/dinov2). Interface `forward_features()` trả `x_norm_clstoken` và `x_norm_patchtokens` trong [source Vision Transformer chính thức](https://github.com/facebookresearch/dinov2/blob/main/dinov2/models/vision_transformer.py); nền tảng phương pháp được mô tả trong [paper DINOv2](https://arxiv.org/abs/2304.07193).
-
-## Phương pháp embedding
-
-`forward_features()` cung cấp CLS token và patch tokens sau final norm. Với mỗi ảnh:
-
-- **CLS:** L2 normalize CLS vector, shape `(384,)`.
-- **Mean Patch:** mean theo patch-token axis, sau đó L2 normalize, shape `(384,)`; CLS không được đưa vào phép mean.
-- **Combined:** nối CLS và mean patch trước bước L2 normalization cuối, shape `(768,)`.
-
-Mặc định xuất cả ba; CLS và Mean Patch là bắt buộc. Không mặc định representation nào thắng.
+- Ảnh canonical cùng `image_id`, `file_name`, `split` và provenance.
+- `vision_inputs.csv` là danh sách cột thị giác tối thiểu; helper `encoder/vision_input.py` từ chối ground-truth columns và đường dẫn thoát canonical root. Helper này chưa phải encoder/feature pipeline hoàn chỉnh.
+- Feature/embedding được tạo bằng phương pháp nhóm chọn ở Phase 2; cấu hình phải được lưu cùng phiên bản phần mềm và preprocessing.
+- Tập ảnh tham chiếu được gán nhãn thủ công theo thuộc tính thị giác, nếu nhóm chọn đánh giá Purity/NMI/ARI. Tập nhãn này phải độc lập với feature và không được dùng trong quá trình tạo cluster.
+- Kịch bản baseline Raw Dataset và Random Grouping dùng cùng tập ảnh.
 
 ## Output và contract
 
+Artifacts Phase 2 dự kiến:
+
 ```text
-data/embeddings/
-├── cls/embeddings_{train,valid,test}.npy          # N × 384
-├── mean_patch/embeddings_{train,valid,test}.npy   # N × 384
-├── combined/embeddings_{train,valid,test}.npy     # N × 768
-├── embedding_manifest.csv
-├── encoder_config.yaml
-├── embedding_report.json
-└── diagnostics/
-    ├── pca_2d_cls.png
-    ├── pca_2d_mean_patch.png
-    ├── pca_2d_combined.png
-    └── embedding_comparison.{csv,json}
+data/clustering/
+├── artifacts/                 # feature/encoder và clustering artifacts đã chốt
+├── assignments.csv            # image_id, split, cluster_id
+├── cluster_summary.csv        # số lượng, tỷ lệ và mô tả ngắn theo cluster
+├── representative_images/     # ảnh đại diện để review, tham chiếu canonical
+├── evaluation/                # metric theo từng tiêu chí và cấu hình run
+└── report.md                  # kết luận, giới hạn và bằng chứng
 ```
 
-`embedding_manifest.csv` có đúng các cột `image_id,file_name,split,embedding_index`. Thứ tự row theo canonical manifest; trong mỗi split, `embedding_index` bắt đầu từ 0 và trỏ trực tiếp tới row trong cả ba NPY. Không enumerate folder hoặc phụ thuộc thứ tự filesystem. Mỗi ảnh có đúng một vector trong từng method. NPY, resume state và weights không commit Git; giữ artifacts trên Kaggle Dataset/storage nhóm.
+`assignments.csv` phải giữ nguyên `image_id`, split và thứ tự/mapping đối chiếu với canonical manifest. Không ghi hoặc suy ra ground truth text trong output cluster. Không copy/di chuyển canonical source một cách không truy vết được.
 
-`embedding_report.json` ghi tổng số ảnh, số lượng theo split, dimensions, xác nhận finite/NaN/Inf, norm min/mean/max, thời gian encoding tích lũy qua resume, GPU/index/count, tổng VRAM, peak allocated và reserved VRAM. `encoder_config.yaml` lưu config hiệu lực, preprocessing, phiên bản thư viện và weights hash.
+## Quy trình Phase 2
+
+1. Kiểm tra canonical input, split, duplicate group và ảnh có thể đọc; dừng nếu contract sai.
+2. Chọn feature/encoder sau khi so sánh các lựa chọn phù hợp. Ghi lý do, preprocessing, chiều feature, model/revision/weight hash nếu có và phần cứng thực tế. Không tự mặc định DINOv2.
+3. Chốt clustering algorithm và candidate K; PCA chỉ dùng nếu phù hợp với feature và phải được đánh giá như bước giảm chiều, không gọi là thuật toán clustering.
+4. Lưu seed, effective config, phiên bản thư viện, train/valid/test IDs và mọi artifact đã fit. Với benchmark chính thức, fit transform/clustering trên train; validation dùng để xem xét lựa chọn, test giữ cho báo cáo cuối.
+5. Tính cluster quality bằng Silhouette, Davies–Bouldin và Calinski–Harabasz; ghi feature space, distance, K, sampling và giới hạn diễn giải.
+6. Đánh giá semantic consistency bằng nhãn tham chiếu thủ công độc lập, nếu có; báo cáo Purity, NMI và ARI theo protocol đã duyệt. Không dùng `captcha_text`.
+7. Đánh giá stability qua nhiều seed và các lần subsample/bootstrap; so sánh phân hoạch trên tập ảnh giao bằng ARI/NMI.
+8. Tạo cluster summaries và ảnh đại diện; reviewer độc lập mô tả đặc trưng quan sát được. Ghi quy tắc lấy ảnh, không chỉ chọn các ví dụ đẹp.
+9. So sánh Raw Dataset, Random Grouping và Clustering trên cùng ảnh; giữ số lượng/quy mô nhóm và giao thức đánh giá tương đương.
+10. Bàn giao assignments, artifacts, metric tables, visualization và report; ghi rõ cấu hình nào là exploratory và cấu hình nào được dùng cho kết luận.
+
+## Năm nhóm tiêu chí
+
+| Nhóm | Bằng chứng cần ghi |
+|---|---|
+| Cluster quality | Silhouette cao hơn tốt; Davies–Bouldin thấp hơn tốt; Calinski–Harabasz cao hơn tốt. Báo cáo đủ metric, không chọn K từ một metric đơn lẻ. |
+| Semantic consistency | Nhãn thị giác độc lập cho distortion, background noise, ký tự gần/chồng, font/style, contrast/color và độ phức tạp nền; báo Purity/NMI/ARI. |
+| Stability | Nhiều random seed và subsample/bootstrap; ARI/NMI giữa các lần trên ảnh chung. |
+| Interpretability | Ảnh đại diện theo cluster, mô tả đặc trưng, review độc lập; Cohen’s Kappa nếu hai người gán nhãn. |
+| Data organization | Raw vs Random vs Clustering trên cùng ảnh; so độ đồng nhất trong nhóm, khác biệt giữa nhóm, khả năng mô tả và stability. |
+
+Định nghĩa chi tiết, cách lấy nhãn và báo cáo nằm trong [benchmark/GUIDE.md](../benchmark/GUIDE.md).
 
 ## Cấu trúc file
 
 ```text
 clustering_model/
 ├── GUIDE.md
-├── encoder/
-│   ├── preprocessing.py
-│   └── extract_embeddings.py
-├── dimensionality_reduction/  # PCA production artifacts/logic sẽ thuộc clustering implementation
-├── algorithms/                 # K-means và diagnostic implementation
-├── scripts/
-│   └── diagnose_embeddings.py  # PCA plot và so sánh cluster diagnostics
-└── tests/
-data/embeddings/                # generated NPY, manifests và reports
+├── encoder/                   # Phase 2; model/feature choice chưa chốt
+├── dimensionality_reduction/  # tùy chọn sau thí nghiệm
+├── algorithms/                # thuật toán clustering sau khi được chọn
+├── scripts/                   # entrypoint sẽ ghi sau khi có implementation
+└── tests/                     # kiểm tra contract và pipeline khi được triển khai
 ```
-
-## Các bước thực hiện
-
-1. Data owner bàn giao canonical images/annotations, `manifest.csv` và `vision_inputs.csv`; xác nhận `vision_inputs.csv` không chứa label. Kiểm tra đủ ba split, ảnh mở được, RGB conversion và relative paths.
-2. Chọn phiên bản/revision chính thức của DINOv2 trong `configs/encoder.yaml`; cấu hình Kaggle CUDA T4, batch size và preprocessing.
-3. Chạy extractor theo thứ tự manifest. Extractor load model một lần, không shuffle; batch ảnh, inference mode, L2 normalize rồi ghi NPY memory-mapped theo split.
-4. Sau mỗi batch, flush array và ghi resume journal atomically. Khi restart, chỉ tiếp tục nếu input image metadata, model hash và preprocessing signature khớp; batch size có thể giảm để vượt OOM.
-5. Kết thúc mỗi split chỉ khi mọi vector hữu hạn, đúng dimension và norm gần 1; xuất embedding manifest, effective config và report.
-6. Điền PCA dimension, candidate K, seed, `n_init`, `max_iter` và metric sample size trong `configs/clustering.yaml`; các giá trị này vẫn là quyết định thực nghiệm. Dùng `metric_sample_size: "all"` chỉ khi toàn bộ split đủ nhỏ.
-7. Chạy diagnostics: fit PCA/K-means trên embedding train, predict valid bằng artifacts train; so sánh Silhouette (cao hơn tốt hơn), Davies–Bouldin (thấp hơn tốt hơn), Calinski–Harabasz (cao hơn tốt hơn) giữa các method/K. Không dùng test để chọn representation/K.
-8. PCA 2D visualization fit projection chỉ trên train; transform valid/test bằng projection đó. Plot tô màu theo split, không dùng ground truth.
-9. Chọn method/K sau khi review diagnostics/validation; sau đó mới xuất PCA/K-means artifacts, `assignments.csv` và clustered dataset cho Proposed.
 
 ## Cách chạy
 
-Từ repository root trong Kaggle có canonical data và CUDA runtime:
-
-```bash
-python -m clustering_model.encoder.extract_embeddings --config configs/encoder.yaml
-python -m clustering_model.scripts.diagnose_embeddings --config configs/clustering.yaml
-```
-
-Lệnh đầu tải official pretrained weights qua PyTorch Hub nếu chưa có trong cache; lần chạy lại dùng weights trong cache cùng cấu hình/hash tương ứng. Extractor không train model. Lệnh thứ hai yêu cầu đã có NPY và phải điền `n_components`, `candidate_k`, seed, `n_init`, `max_iter` trước chạy. Test cục bộ không cần Torch/data/weights: `python -m unittest discover -s tests -v`.
-
-## Resume và tính toàn vẹn
-
-- `.resume/{train,valid,test}.json` lưu signature, số row đã flush và thời gian/peak VRAM. Chỉ prefix hoàn tất mới được đánh dấu.
-- Nếu crash giữa batch, batch đó được chạy lại; nếu crash lúc finalize, các method đã finalize được kiểm tra rồi tiếp tục.
-- Signature gồm IDs/path/split, size/mtime ảnh, preprocessing, method, revision và SHA-256 weights. Mismatch thì dừng, không ghi đè; dùng output root mới khi đổi dataset/model/preprocessing.
-- Tất cả method viết cùng batch/range, validate shape `N×D`, finite values và L2 norm trước finalize.
+Chưa có encoder, embedding extractor, clustering runner hoặc metric pipeline được xác nhận cho scope mới. Không chạy các command cũ được ghi trong tài liệu/config nếu chưa kiểm tra implementation và quyết định Phase 2. Khi có code, cập nhật CLI thật, dependency, input/output và cách tái lập tại đây.
 
 ## Tiêu chí nghiệm thu
 
-- DINOv2 ViT-S/14 pretrained chính thức được load frozen/eval; output feature dimension kiểm tra là 384.
-- 448×224, patch 14; RGB, aspect ratio không đổi, padding deterministic, normalization đồng nhất giữa splits.
-- CLS/mean-patch arrays đúng `(N,384)`, Combined `(N,768)`, đủ mỗi ảnh một vector; embedding manifest đối chiếu ID/path/split/index không lệch.
-- Không dùng ground truth text hay annotation cho model input, PCA/K-means hoặc method comparison.
-- Resume chạy tiếp mà không đổi weights/preprocessing và không làm sai thứ tự; NaN/Inf/norm errors làm job fail.
-- Report ghi count, dimensions, thời gian, GPU/VRAM, model/preprocessing version; diagnostics sinh PCA 2D và bảng so sánh CLS/Mean Patch/Combined mà không fit PCA/K-means trên valid/test.
+- Chỉ bắt đầu sau khi canonical dataset và split được nghiệm thu.
+- Không dùng ground-truth text/annotation hoặc nhãn tham chiếu để tạo feature/cluster.
+- Ghi đầy đủ feature/encoder/preprocessing/algorithm/K/seed/phiên bản và tập ID.
+- Báo cáo đủ năm nhóm tiêu chí và có Raw/Random/Clustering comparison.
+- Nhãn tham chiếu thị giác độc lập; reviewer không dùng cluster label để tự tạo ground truth.
+- Test không dùng để chọn feature, K hay cấu hình.
+- Assignments giữ nguyên IDs/provenance và có thể truy lại ảnh canonical.
 
 ## Lỗi thường gặp
 
-- Resize trực tiếp sang 448×224, làm méo ảnh; quên center padding hoặc patch divisibility.
-- Trộn CLS vào mean patch, normalize sai vị trí với Combined, hoặc bỏ L2 normalization.
-- Đưa `captcha_text`, annotation, filename-derived labels vào feature/selection.
-- Đọc canonical ground-truth manifest trong encoder; chỉ dùng `vision_inputs.csv` làm danh sách input ảnh.
-- Dùng thứ tự `glob`/filesystem thay cho canonical manifest order hoặc làm `embedding_index` global thay vì per split.
-- Ghi resume state trước khi array flush, resume với signature khác, hoặc đổi weights giữa split.
-- Dùng K-means/PCA fit trên validation/test; lấy test score để chọn representation/K.
-- CUDA OOM: giảm `runtime.batch_size`; batch size không thay model/preprocessing signature và có thể resume.
+- Dùng `captcha_text`, tên file chứa đáp án hoặc annotation nội dung để tạo cluster.
+- Chọn K chỉ theo Silhouette hoặc chỉ vì số nhóm dễ dùng.
+- Báo Purity/NMI/ARI bằng nhãn do chính clustering/feature pipeline tạo ra.
+- So Random Grouping có quy mô khác với clustering.
+- Chỉ đưa vài ảnh thuận lợi làm ví dụ diễn giải cluster.
+- Ghi encoder/weights, command hoặc kết quả cũ như thể đã chạy trong scope hiện tại.
 
 ## Việc chưa chốt (TODO)
 
-- Phạm Tuấn Tùng Lâm: pin revision của official DINOv2 về commit SHA để tái lập lâu dài; weights SHA-256 vẫn được ghi mỗi run.
-- Phạm Tuấn Tùng Lâm + Nguyễn Hoàng Anh: chọn PCA dimension, candidate K, seed, K-means settings và metric sample size sau kiểm tra quy mô train.
-- Nhóm: chọn representation sau diagnostics/validation; chưa có kết quả nào để kết luận CLS, Mean Patch hay Combined tốt hơn.
-- Trần Đức Minh: đảm bảo mọi canonical image có annotation và ground truth hợp lệ; extractor không đọc các nhãn này.
-- Nhóm: cấu hình Kaggle T4 và batch size thực tế; ghi theo phiên chạy, không coi tên GPU trong config là kết quả đã đo.
+- **Trần Đức Minh:** canonical data, registry và split evidence đã được tạo cục bộ; outputs dataset chỉ lưu hành nội bộ và được loại khỏi Git.
+- **Phạm Tuấn Tùng Lâm + Nguyễn Hoàng Anh:** chọn feature/encoder, preprocessing, clustering algorithm, candidate K và protocol fit/validation; cần kiểm tra trên canonical data.
+- **Nhóm:** thiết kế taxonomy nhãn tham chiếu, cỡ mẫu, reviewer và quy tắc phân xử; cần hướng dẫn gán nhãn độc lập.
+- **Nhóm:** chốt cách tạo Random Grouping baseline và quy mô nhóm tương đương; cần ghi seed/repetitions.
+- **Phạm Tuấn Tùng Lâm:** xác nhận compute, dependencies và artifacts cần lưu sau khi method được chọn.

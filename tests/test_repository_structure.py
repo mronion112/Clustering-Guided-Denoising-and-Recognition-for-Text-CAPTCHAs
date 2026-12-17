@@ -75,7 +75,6 @@ class RepositoryStructureTests(unittest.TestCase):
             "## Input",
             "## Output",
             "## Cấu trúc file",
-            "## Các bước thực hiện",
             "## Cách chạy",
             "## Tiêu chí nghiệm thu",
             "## Lỗi thường gặp",
@@ -95,6 +94,10 @@ class RepositoryStructureTests(unittest.TestCase):
                 content = (ROOT / relative).read_text(encoding="utf-8")
                 for section in required_sections:
                     self.assertIn(section, content, f"{relative}: missing {section}")
+                self.assertTrue(
+                    "## Các bước thực hiện" in content or "## Quy trình Phase 2" in content,
+                    f"{relative}: missing implementation process section",
+                )
                 for owner in expected_owners:
                     self.assertIn(owner, content, f"{relative}: missing owner {owner}")
 

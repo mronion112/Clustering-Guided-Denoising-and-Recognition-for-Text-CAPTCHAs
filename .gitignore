@@ -33,6 +33,11 @@ data/raw/*
 !data/raw/dataset_registry.csv
 data/canonical/images/*/*
 !data/canonical/images/*/.gitkeep
+data/canonical/annotations/
+data/canonical/*.csv
+data/canonical/categories.json
+data/canonical/dataset_info.yaml
+data/canonical/review/
 data/clustering/cluster_*/
 
 # Fitted binary artifacts and model checkpoints
