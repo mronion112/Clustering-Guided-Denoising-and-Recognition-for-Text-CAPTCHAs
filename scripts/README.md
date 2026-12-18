@@ -17,11 +17,11 @@ Chi tiết nằm trong [data/GUIDE.md](../data/GUIDE.md). `scripts/prepare_data.
 
 | Bước | Input | Output dự kiến | Trạng thái |
 |---|---|---|---|
-| Chọn feature/encoder | Canonical data đã nghiệm thu | Feature config, weights/revision metadata nếu có | Chưa quyết định/chưa triển khai |
+| Trích xuất embedding | Canonical images và `vision_inputs.csv` | DINOv2 vectors `.npz` cùng metadata `.json` | Có CLI: `python -m clustering_model.encoder.extract_dinov2` |
 | Fit clustering | Feature và split protocol | Cluster artifacts, `assignments.csv`, cluster summary | Chưa quyết định/chưa triển khai |
 | Đánh giá năm nhóm | Assignments, independent visual labels, Raw/Random baselines | Metric tables, representative images, stability/interpretability report | Chưa có protocol chạy được hoặc kết quả |
 
-Không dùng các command DINO/embedding/diagnostics trong tài liệu cũ cho tới khi Phase 2 method được duyệt và implementation thực tế tồn tại.
+Encoder DINOv2 ViT-S/14 đã được chọn để tạo embeddings ban đầu; clustering và benchmark vẫn là các bước riêng, cần được triển khai/đánh giá.
 
 ## Điều phối và tính toàn vẹn
 
@@ -31,4 +31,4 @@ Không dùng các command DINO/embedding/diagnostics trong tài liệu cũ cho t
 - Không denoise, crop, binarize, đổi màu hoặc tăng tương phản âm thầm.
 - Dừng nếu schema, ID, split, license hoặc file integrity không hợp lệ; ghi lý do thay vì tự bỏ mẫu.
 - Chỉ chạy Phase 2 sau khi Phase 1 được nghiệm thu; exploratory run phải được đánh dấu, không gọi là benchmark chính thức.
-- Dataset/checkpoint lớn lưu ở nơi được phép, không commit vào Git.
+- Embeddings/checkpoints lưu trong `data/clustering/artifacts/` và được loại khỏi Git; canonical images được theo dõi cùng attribution trong repo.

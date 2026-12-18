@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["PyYAML>=6.0,<7", "jsonschema>=4.20,<5", "numpy>=1.26", "Pillow>=10"]
+research = ["numpy>=1.26", "Pillow>=10", "torch>=2.1", "torchvision>=0.16"]
 
 [tool.setuptools.packages.find]
 include = ["common*"]

@@ -10,7 +10,7 @@
 
 Phân nhóm CAPTCHA bằng hình thức thị giác toàn ảnh để các ảnh trong cùng nhóm có phong cách tương đồng. Các dấu hiệu cần xem xét gồm font/hình dạng, độ nghiêng và biến dạng, màu/background, noise/đường gạch, khoảng cách/chồng lấn và bố cục.
 
-Module này thuộc **Phase 2**, chỉ bắt đầu sau khi Phase 1 nghiệm thu canonical dataset. Encoder, feature representation, pooling, dimensionality reduction, clustering algorithm và số cluster hiện chưa được chốt. DINOv2, PCA và K-means trong config là các khung/đề xuất cũ, không phải ràng buộc đã duyệt. GUIDE này không khẳng định có implementation hoặc kết quả chạy được.
+Module này thuộc **Phase 2**. Nhóm chọn DINOv2 ViT-S/14 làm encoder ban đầu để tạo vector đặc trưng ảnh; đây là frozen pretrained encoder, không được fine-tune trong pipeline này. PCA, thuật toán clustering, pooling so sánh và số cluster vẫn cần được thử nghiệm. Việc chọn encoder không hàm ý đã có kết quả clustering.
 
 Không dùng `captcha_text`, annotation ký tự, source filename chứa đáp án hay nhãn tham chiếu thủ công để tạo feature, fit encoder hoặc quyết định cluster.
 
@@ -48,7 +48,7 @@ data/clustering/
 ## Quy trình Phase 2
 
 1. Kiểm tra canonical input, split, duplicate group và ảnh có thể đọc; dừng nếu contract sai.
-2. Chọn feature/encoder sau khi so sánh các lựa chọn phù hợp. Ghi lý do, preprocessing, chiều feature, model/revision/weight hash nếu có và phần cứng thực tế. Không tự mặc định DINOv2.
+2. Trích xuất DINOv2 ViT-S/14 embeddings từ `vision_inputs.csv`. Ghi preprocessing, pooling, chiều feature, weight hash, phiên bản thư viện, thiết bị và tập ID trong metadata cạnh file embedding.
 3. Chốt clustering algorithm và candidate K; PCA chỉ dùng nếu phù hợp với feature và phải được đánh giá như bước giảm chiều, không gọi là thuật toán clustering.
 4. Lưu seed, effective config, phiên bản thư viện, train/valid/test IDs và mọi artifact đã fit. Với benchmark chính thức, fit transform/clustering trên train; validation dùng để xem xét lựa chọn, test giữ cho báo cáo cuối.
 5. Tính cluster quality bằng Silhouette, Davies–Bouldin và Calinski–Harabasz; ghi feature space, distance, K, sampling và giới hạn diễn giải.
@@ -82,9 +82,29 @@ clustering_model/
 └── tests/                     # kiểm tra contract và pipeline khi được triển khai
 ```
 
-## Cách chạy
+## Trích xuất DINOv2 embeddings
 
-Chưa có encoder, embedding extractor, clustering runner hoặc metric pipeline được xác nhận cho scope mới. Không chạy các command cũ được ghi trong tài liệu/config nếu chưa kiểm tra implementation và quyết định Phase 2. Khi có code, cập nhật CLI thật, dependency, input/output và cách tái lập tại đây.
+Cài dependencies (cài PyTorch có CUDA phù hợp nếu máy có GPU):
+
+```powershell
+pip install -e ".[research]"
+```
+
+Từ repository root, chạy:
+
+```powershell
+python -m clustering_model.encoder.extract_dinov2
+```
+
+Lệnh đọc duy nhất `data/canonical/vision_inputs.csv`, không mở manifest ground-truth hoặc annotation. Output mặc định là `data/clustering/artifacts/dinov2_vits14_cls.npz` và file `.json` metadata đi kèm. Trong `.npz`, `embeddings[i]` ánh xạ tới `image_ids[i]` và `splits[i]`. ViT-S/14 với pooling `cls` tạo vector 384 chiều. Có thể chọn `--pooling mean_patch` hoặc `--pooling cls_and_mean_patch` để so sánh; lựa chọn cuối cùng cần căn cứ vào đánh giá.
+
+Ví dụ chỉ định thiết bị, batch và phương án pooling:
+
+```powershell
+python -m clustering_model.encoder.extract_dinov2 --device cuda --batch-size 32 --pooling mean_patch
+```
+
+Lần chạy đầu tải mã nguồn và pretrained weights DINOv2 bằng `torch.hub`; cần kết nối internet. Script lưu SHA-256 weights trong metadata để ghi nhận chính xác checkpoint đã dùng. Script chỉ tạo embeddings, chưa chạy PCA hay clustering.
 
 ## Tiêu chí nghiệm thu
 
@@ -107,7 +127,7 @@ Chưa có encoder, embedding extractor, clustering runner hoặc metric pipeline
 
 ## Việc chưa chốt (TODO)
 
-- **Trần Đức Minh:** canonical data, registry và split evidence đã được tạo cục bộ; outputs dataset chỉ lưu hành nội bộ và được loại khỏi Git.
+- **Trần Đức Minh:** canonical data, registry và split evidence đã được tạo; canonical images được chia sẻ công khai kèm attribution. Raw export và annotations không nằm trong Git.
 - **Phạm Tuấn Tùng Lâm + Nguyễn Hoàng Anh:** chọn feature/encoder, preprocessing, clustering algorithm, candidate K và protocol fit/validation; cần kiểm tra trên canonical data.
 - **Nhóm:** thiết kế taxonomy nhãn tham chiếu, cỡ mẫu, reviewer và quy tắc phân xử; cần hướng dẫn gán nhãn độc lập.
 - **Nhóm:** chốt cách tạo Random Grouping baseline và quy mô nhóm tương đương; cần ghi seed/repetitions.

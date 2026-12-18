@@ -1,21 +1,20 @@
 # Encoder tạo embedding cho clustering; không phải recognizer.
 model:
-  candidate: DINOv2 ViT-S/14
-  model_id: null # TODO Phạm Tuấn Tùng Lâm: xác nhận repository ID và revision sau khi kiểm chứng.
-  revision: null
+  name: dinov2_vits14
+  repository: facebookresearch/dinov2
   frozen: true
 
 input:
-  size: null # TODO: chọn theo thí nghiệm CAPTCHA.
+  size: 224
   aspect_ratio_policy: preserve_with_padding
   padding_value: null # TODO: thống nhất với preprocessing và ghi rõ normalization.
   normalization:
-    mean: null
-    std: null
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
 
 embedding:
-  pooling: null # TODO: so sánh CLS token với phương án pooling khác.
-  expected_dimension: 384 # Kỳ vọng ban đầu với ViT-S/14; xác minh theo revision/feature extraction thực tế.
-  batch_size: null
+  pooling: cls # Alternatives for experiments: mean_patch, cls_and_mean_patch.
+  expected_dimension: 384
+  batch_size: 32
 
-# DINOv2 ViT-S/14 là ứng viên ban đầu; nhóm clustering phải ghi bằng chứng trước khi chốt.
+# DINOv2 ViT-S/14 is the selected initial visual embedding method; compare pooling choices.

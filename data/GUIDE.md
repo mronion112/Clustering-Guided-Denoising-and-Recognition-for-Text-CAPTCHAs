@@ -30,7 +30,7 @@ Mục tiêu nghiên cứu là phân cụm theo hình thức thị giác toàn �
 
 ### Registry nguồn
 
-`data/raw/dataset_registry.csv` ghi tối thiểu `source_dataset`, `url_or_id`, `version`, `license`, `download_date`, `source_format`, `attribution`, `storage_location` và `notes`. Registry hiện ghi thêm license URL, cách truy cập, chính sách lưu/chia sẻ và checksum archive nếu có. Dataset hiện tại chỉ lưu hành nội bộ; raw export và canonical data không được commit/chia sẻ.
+`data/raw/dataset_registry.csv` ghi tối thiểu `source_dataset`, `url_or_id`, `version`, `license`, `download_date`, `source_format`, `attribution`, `storage_location` và `notes`. Registry hiện ghi thêm license URL, cách truy cập, chính sách lưu/chia sẻ và checksum archive nếu có. Nhóm dự định công khai ảnh canonical cùng thông tin ghi công trong `data/canonical/README.md`. Chỉ chia sẻ ảnh canonical và thông tin license/provenance tối thiểu; không đưa raw export hoặc annotation chứa đáp án lên Git.
 
 ### Canonical dataset dự kiến
 
@@ -122,7 +122,7 @@ Pipeline hiện hỗ trợ COCO export có annotation ký tự. Từ repository 
 
 ## Việc chưa chốt (TODO)
 
-- **Trần Đức Minh:** đã nhập `bib_captcha4` v4 và `yolo_captcha_test` v7; registry, provenance/checksum, canonical manifest, split summary và quality audits đã được tạo. Chỉ dùng nội bộ; raw/canonical outputs không được commit hoặc chia sẻ.
+- **Trần Đức Minh:** đã nhập `bib_captcha4` v4 và `yolo_captcha_test` v7; registry, provenance/checksum, canonical manifest, split summary và quality audits đã được tạo. Canonical images được đưa vào repo công khai cùng attribution; raw export và annotations vẫn giữ ngoài Git.
 - **Trần Đức Minh + Nguyễn Hoàng Anh:** ID policy, seed 42, group key và case-sensitive annotation policy đã được ghi trong config/metadata; các ứng viên near-duplicate cross-split đã được review.
 - **Trần Đức Minh:** hai export hiện là JPEG không có alpha; pipeline giữ nguyên bytes và ghi source-side preprocessing. Pipeline hiện tại nhận annotated COCO exports, chưa nhận source chỉ gồm ảnh/text label.
 - **Phạm Tuấn Tùng Lâm:** xác nhận metadata tối thiểu cho Phase 2 mà không đưa ground-truth text vào feature.

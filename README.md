@@ -20,7 +20,7 @@ Trần Đức Minh kiểm kê nguồn, điều kiện sử dụng, định dạn
 
 ### Phase 2 — Trích xuất đặc trưng, phân cụm và đánh giá (để sau)
 
-Sau khi canonical dataset đạt tiêu chí nghiệm thu, nhóm mới chốt encoder/feature representation, thuật toán, tham số và quy trình chạy. PCA/K-means là lựa chọn đang có trong khung cấu hình, chưa phải kết quả hoặc quyết định cuối cùng. Không mặc định DINOv2 hay một số lượng cluster cụ thể.
+Sau khi canonical dataset đạt tiêu chí nghiệm thu, nhóm dùng DINOv2 ViT-S/14 để trích xuất embedding ảnh làm feature đầu vào cho các thử nghiệm phân cụm. Đây là phương pháp đang triển khai; pooling và thuật toán phân cụm vẫn cần được so sánh, đánh giá. Không xem embedding là kết quả clustering hoặc kết luận cuối cùng.
 
 Đánh giá Phase 2 theo năm nhóm tiêu chí ở mục 3. Cần so sánh Raw Dataset, Random Grouping và Clustering trên cùng tập ảnh, đồng thời chuẩn bị nhãn tham chiếu thị giác độc lập cho đánh giá có giám sát.
 

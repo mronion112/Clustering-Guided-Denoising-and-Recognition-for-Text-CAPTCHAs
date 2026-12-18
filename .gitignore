@@ -27,12 +27,10 @@ htmlcov/
 .vscode/
 .idea/
 
-# Source datasets and generated image trees
+# Source datasets and generated dataset sidecars
 data/raw/*
 !data/raw/.gitkeep
 !data/raw/dataset_registry.csv
-data/canonical/images/*/*
-!data/canonical/images/*/.gitkeep
 data/canonical/annotations/
 data/canonical/*.csv
 data/canonical/categories.json
@@ -68,8 +66,6 @@ tensorboard/
 *.trace
 *.nsys-rep
 *.sqlite
-
-# Keep an explicit force-add escape hatch documented in the relevant GUIDE
 
 # Ảnh review annotation (sinh tự động)
 data/canonical/review/
